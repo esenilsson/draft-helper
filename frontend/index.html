@@ -1,0 +1,349 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>NFL Fantasy Draft Helper</title>
+    <link href="https://cdnjs.cloudflare.com/ajax/libs/tailwindcss/2.2.19/tailwind.min.css" rel="stylesheet">
+    <style>
+        .player-card {
+            transition: all 0.2s ease;
+        }
+        .player-card:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+        }
+        .excluded {
+            opacity: 0.5;
+            background-color: #fee2e2;
+        }
+    </style>
+</head>
+<body class="bg-gray-100">
+    <div class="container mx-auto p-4">
+        <h1 class="text-3xl font-bold text-center mb-6">NFL Fantasy Draft Helper</h1>
+        
+        <!-- Strategy Selection -->
+        <div class="mb-6 text-center">
+            <label class="mr-4">Strategy:</label>
+            <select id="strategySelect" class="px-3 py-1 border rounded">
+                <option value="expert">Expert Strategy (2025)</option>
+                <option value="vor">Value Over Replacement</option>
+                <option value="adp">Average Draft Position</option>
+            </select>
+            <button id="resetBtn" class="ml-4 px-4 py-2 bg-red-500 text-white rounded hover:bg-red-600">
+                Reset Draft
+            </button>
+        </div>
+        
+        <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
+            <!-- Recommendations Column -->
+            <div class="lg:col-span-2">
+                <h2 class="text-xl font-semibold mb-4">Recommendations</h2>
+                <div id="recommendations" class="space-y-3">
+                    <!-- Recommendations will be loaded here -->
+                </div>
+                
+                <!-- All Players Section -->
+                <h2 class="text-xl font-semibold mb-4 mt-8">All Available Players</h2>
+                <div class="mb-4">
+                    <input type="text" id="playerSearch" placeholder="Search players..." 
+                           class="px-3 py-2 border rounded w-full">
+                </div>
+                <div class="mb-4">
+                    <label class="mr-2">Filter by position:</label>
+                    <select id="positionFilter" class="px-3 py-1 border rounded">
+                        <option value="">All Positions</option>
+                        <option value="QB">QB</option>
+                        <option value="RB">RB</option>
+                        <option value="WR">WR</option>
+                        <option value="TE">TE</option>
+                        <option value="K">K</option>
+                        <option value="DST">DST</option>
+                    </select>
+                </div>
+                <div id="allPlayers" class="space-y-2 max-h-96 overflow-y-auto">
+                    <!-- All players will be loaded here -->
+                </div>
+            </div>
+            
+            <!-- Roster Column -->
+            <div>
+                <h2 class="text-xl font-semibold mb-4">My Team</h2>
+                <div id="rosterNeeds" class="mb-4 p-3 bg-white rounded shadow">
+                    <!-- Roster needs will be displayed here -->
+                </div>
+                <div id="roster" class="space-y-4">
+                    <!-- Roster will be displayed here -->
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const API_BASE = 'http://localhost:5001/api';
+        let allPlayers = [];
+        let currentRecommendations = [];
+        let currentFilteredPlayers = [];
+
+        // Load initial data
+        async function init() {
+            await loadRecommendations();
+            await loadAllPlayers();
+            await loadRoster();
+            await loadRosterNeeds();
+        }
+
+        // Load recommendations
+        async function loadRecommendations() {
+            try {
+                const response = await fetch(`${API_BASE}/recommendations`);
+                const recommendations = await response.json();
+                currentRecommendations = recommendations;
+                
+                const container = document.getElementById('recommendations');
+                container.innerHTML = recommendations.map((rec, index) => `
+                    <div class="player-card bg-white p-4 rounded shadow border-l-4 border-blue-500">
+                        <div class="flex justify-between items-start">
+                            <div>
+                                <h3 class="font-semibold">${rec.player.name}</h3>
+                                <p class="text-sm text-gray-600">${rec.player.position} - ${rec.player.team}</p>
+                                <p class="text-xs text-gray-500">${rec.reasoning}</p>
+                                <p class="text-xs text-blue-600">Score: ${rec.score.toFixed(1)}</p>
+                            </div>
+                            <div class="space-x-2">
+                                <button onclick="draftPlayerByIndex('rec', ${index})" 
+                                        class="px-3 py-1 bg-green-500 text-white rounded text-sm hover:bg-green-600">
+                                    Draft
+                                </button>
+                                <button onclick="excludePlayerByIndex('rec', ${index})" 
+                                        class="px-3 py-1 bg-red-500 text-white rounded text-sm hover:bg-red-600">
+                                    Exclude
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+                `).join('');
+            } catch (error) {
+                console.error('Error loading recommendations:', error);
+            }
+        }
+
+        // Load all players
+        async function loadAllPlayers() {
+            try {
+                const response = await fetch(`${API_BASE}/players`);
+                allPlayers = await response.json();
+                displayAllPlayers();
+            } catch (error) {
+                console.error('Error loading players:', error);
+            }
+        }
+
+        // Display filtered players
+        function displayAllPlayers() {
+            const searchTerm = document.getElementById('playerSearch').value.toLowerCase();
+            const positionFilter = document.getElementById('positionFilter').value;
+            
+            let filteredPlayers = allPlayers.filter(player => {
+                const matchesSearch = player.name.toLowerCase().includes(searchTerm);
+                const matchesPosition = !positionFilter || player.position === positionFilter;
+                return matchesSearch && matchesPosition;
+            });
+            
+            currentFilteredPlayers = filteredPlayers;
+
+            const container = document.getElementById('allPlayers');
+            container.innerHTML = filteredPlayers.map((player, index) => `
+                <div class="player-card bg-white p-3 rounded shadow flex justify-between items-center ${player.excluded ? 'excluded' : ''}">
+                    <div>
+                        <span class="font-medium">${player.name}</span>
+                        <span class="text-sm text-gray-600 ml-2">${player.position} - ${player.team}</span>
+                        ${player.rankings.rank ? `<span class="text-xs text-blue-600 ml-2">Rank: ${player.rankings.rank}</span>` : ''}
+                    </div>
+                    <div class="space-x-2">
+                        <button onclick="draftPlayerFromAll(${index})" 
+                                class="px-2 py-1 bg-green-500 text-white rounded text-xs hover:bg-green-600">
+                            Draft
+                        </button>
+                        <button onclick="toggleExcludeFromAll(${index})" 
+                                class="px-2 py-1 ${player.excluded ? 'bg-gray-500' : 'bg-red-500'} text-white rounded text-xs hover:opacity-80">
+                            ${player.excluded ? 'Include' : 'Exclude'}
+                        </button>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Load roster
+        async function loadRoster() {
+            try {
+                const response = await fetch(`${API_BASE}/roster`);
+                const roster = await response.json();
+                
+                const container = document.getElementById('roster');
+                container.innerHTML = Object.entries(roster).map(([position, players]) => 
+                    players.length > 0 ? `
+                        <div class="bg-white p-3 rounded shadow">
+                            <h3 class="font-medium mb-2">${position}</h3>
+                            ${players.map(player => `
+                                <div class="text-sm border-l-2 border-green-500 pl-2 mb-1">
+                                    ${player.name} (${player.team})
+                                </div>
+                            `).join('')}
+                        </div>
+                    ` : ''
+                ).join('');
+            } catch (error) {
+                console.error('Error loading roster:', error);
+            }
+        }
+
+        // Load roster needs
+        async function loadRosterNeeds() {
+            try {
+                const response = await fetch(`${API_BASE}/roster-needs`);
+                const needs = await response.json();
+                
+                const container = document.getElementById('rosterNeeds');
+                container.innerHTML = `
+                    <h3 class="font-medium mb-2">Roster Needs</h3>
+                    ${Object.entries(needs).map(([position, count]) => 
+                        count > 0 ? `
+                            <div class="text-sm text-red-600">
+                                ${position}: Need ${count}
+                            </div>
+                        ` : `
+                            <div class="text-sm text-green-600">
+                                ${position}: ✓
+                            </div>
+                        `
+                    ).join('')}
+                `;
+            } catch (error) {
+                console.error('Error loading roster needs:', error);
+            }
+        }
+
+        // Draft a player
+        async function draftPlayer(playerName) {
+            try {
+                const response = await fetch(`${API_BASE}/draft-player`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: playerName })
+                });
+                
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    alert(result.error || 'Error drafting player');
+                    return;
+                }
+                
+                // Reload data
+                await init();
+            } catch (error) {
+                console.error('Error drafting player:', error);
+                alert('Error drafting player');
+            }
+        }
+
+        // Exclude a player
+        async function excludePlayer(playerName) {
+            await toggleExclude(playerName, true);
+        }
+
+        // Toggle player exclusion
+        async function toggleExclude(playerName, excluded) {
+            try {
+                await fetch(`${API_BASE}/exclude-player`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ name: playerName, excluded })
+                });
+                
+                // Update local data
+                const player = allPlayers.find(p => p.name === playerName);
+                if (player) {
+                    player.excluded = excluded;
+                }
+                
+                // Reload recommendations and display
+                await loadRecommendations();
+                displayAllPlayers();
+            } catch (error) {
+                console.error('Error toggling player exclusion:', error);
+            }
+        }
+
+        // Draft player from recommendations by index
+        async function draftPlayerByIndex(type, index) {
+            const player = currentRecommendations[index];
+            if (player) {
+                await draftPlayer(player.player.name);
+            }
+        }
+
+        // Exclude player from recommendations by index
+        async function excludePlayerByIndex(type, index) {
+            const player = currentRecommendations[index];
+            if (player) {
+                await excludePlayer(player.player.name);
+            }
+        }
+
+        // Draft player from all players list by index
+        async function draftPlayerFromAll(index) {
+            const player = currentFilteredPlayers[index];
+            if (player) {
+                await draftPlayer(player.name);
+            }
+        }
+
+        // Toggle exclude player from all players list by index
+        async function toggleExcludeFromAll(index) {
+            const player = currentFilteredPlayers[index];
+            if (player) {
+                await toggleExclude(player.name, !player.excluded);
+            }
+        }
+
+        // Change strategy
+        async function changeStrategy() {
+            const strategy = document.getElementById('strategySelect').value;
+            try {
+                await fetch(`${API_BASE}/change-strategy`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ strategy })
+                });
+                
+                await loadRecommendations();
+            } catch (error) {
+                console.error('Error changing strategy:', error);
+            }
+        }
+
+        // Reset draft
+        async function resetDraft() {
+            try {
+                await fetch(`${API_BASE}/reset`);
+                await init();
+            } catch (error) {
+                console.error('Error resetting draft:', error);
+            }
+        }
+
+
+        // Event listeners
+        document.getElementById('strategySelect').addEventListener('change', changeStrategy);
+        document.getElementById('resetBtn').addEventListener('click', resetDraft);
+        document.getElementById('playerSearch').addEventListener('input', displayAllPlayers);
+        document.getElementById('positionFilter').addEventListener('change', displayAllPlayers);
+
+        // Initialize on page load
+        init();
+    </script>
+</body>
+</html>

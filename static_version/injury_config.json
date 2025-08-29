@@ -1,0 +1,13 @@
+{
+  "severity_scores": {
+    "healthy": 1.0,
+    "questionable": 0.85,
+    "doubtful": 0.5,
+    "out": 0.0,
+    "ir": 0.0
+  },
+  "exclude_statuses": [
+    "out",
+    "ir"
+  ]
+}

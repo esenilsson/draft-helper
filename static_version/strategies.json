@@ -1,0 +1,40 @@
+{
+  "expert": {
+    "name": "Expert Strategy (2025)",
+    "description": "Based on 2025 fantasy football expert insights",
+    "position_priority": {
+      "WR": 1.0,
+      "RB": 1.0,
+      "TE": 0.9,
+      "QB": 0.7,
+      "K": 0.3,
+      "DST": 0.3
+    },
+    "sleepers": {
+      "R.J. Harvey": 50,
+      "Marvin Mims Jr.": 40,
+      "TreVeyon Henderson": 45,
+      "Ricky Pearsall": 35,
+      "Jordan Mason": 30,
+      "J.J. McCarthy": 25
+    },
+    "elite_offenses": {
+      "DAL": 20,
+      "BUF": 20,
+      "KC": 20,
+      "MIA": 15,
+      "SF": 15,
+      "DET": 15,
+      "CIN": 10,
+      "PHI": 10
+    }
+  },
+  "adp": {
+    "name": "Average Draft Position (ADP)",
+    "description": "Based on where players are typically drafted"
+  },
+  "vor": {
+    "name": "Value Over Replacement (VOR)",
+    "description": "Player value compared to replacement level"
+  }
+}
