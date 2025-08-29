@@ -118,7 +118,28 @@
             try {
                 // Load players data
                 const playersResponse = await fetch('./players_data.json');
-                allPlayers = await playersResponse.json();
+                const playersData = await playersResponse.json();
+                
+                // Handle new format with build_info
+                if (playersData.players) {
+                    allPlayers = playersData.players;
+                    const buildInfo = playersData.build_info;
+                    
+                    // Set last updated date from build info
+                    if (buildInfo && buildInfo.timestamp) {
+                        const date = new Date(buildInfo.timestamp);
+                        document.getElementById('lastUpdated').textContent = date.toLocaleDateString() + ' ' + date.toLocaleTimeString();
+                    } else {
+                        document.getElementById('lastUpdated').textContent = new Date().toLocaleDateString();
+                    }
+                    
+                    console.log(`Loaded ${buildInfo?.total_players || allPlayers.length} players (${buildInfo?.injured_players || 0} injured)`);
+                } else {
+                    // Fallback to old format
+                    allPlayers = playersData;
+                    document.getElementById('lastUpdated').textContent = new Date().toLocaleDateString();
+                    console.log(`Loaded ${allPlayers.length} players`);
+                }
                 
                 // Load strategies
                 const strategiesResponse = await fetch('./strategies.json');
@@ -127,11 +148,6 @@
                 // Load injury config
                 const injuryResponse = await fetch('./injury_config.json');
                 injuryConfig = await injuryResponse.json();
-                
-                // Set last updated date
-                document.getElementById('lastUpdated').textContent = new Date().toLocaleDateString();
-                
-                console.log(`Loaded ${allPlayers.length} players`);
                 
                 // Initialize roster structure
                 Object.keys(POSITION_NEEDS).forEach(pos => {

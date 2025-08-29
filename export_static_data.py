@@ -7,21 +7,46 @@ import json
 import os
 import sys
 from pathlib import Path
+from datetime import datetime
+import logging
+
+# Configure logging
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+logger = logging.getLogger(__name__)
 
 # Add backend to path
 sys.path.append(os.path.join(os.path.dirname(__file__), 'backend'))
 
-from data_loader import CSVDataLoader
-from player import Position, InjuryStatus, ExpertStrategy, ADPStrategy, create_vor_strategy
-from injury_tracker import injury_tracker
+try:
+    from data_loader import CSVDataLoader
+    from player import Position, InjuryStatus, ExpertStrategy, ADPStrategy, create_vor_strategy
+    from injury_tracker import injury_tracker
+except ImportError as e:
+    logger.error(f"Failed to import modules: {e}")
+    logger.error("Make sure you're running from the correct directory and dependencies are installed")
+    sys.exit(1)
 
 def export_player_data():
     """Export all player data with injury information to JSON"""
     
+    logger.info("Starting static data export...")
+    
     # Load player data
-    loader = CSVDataLoader("data")
+    logger.info("Loading CSV data...")
+    data_dir = "data"
+    if not os.path.exists(data_dir):
+        logger.error(f"Data directory '{data_dir}' not found")
+        return None
+        
+    loader = CSVDataLoader(data_dir)
     all_data = loader.load_all_csv_files()
+    
+    if not all_data:
+        logger.error("No CSV data loaded")
+        return None
+        
     players_data = loader.merge_player_data(all_data)
+    logger.info(f"Loaded {len(players_data)} players")
     
     # Convert ranks to projected points
     for player in players_data:
@@ -29,7 +54,14 @@ def export_player_data():
             player.projected_points = max(0, 300 - player.rankings['rank'])
     
     # Update injury data
-    injury_tracker.update_player_injuries(players_data)
+    logger.info("Fetching injury data...")
+    try:
+        injury_tracker.update_player_injuries(players_data)
+        injured_count = sum(1 for p in players_data if p.injury_status.value != 'healthy')
+        logger.info(f"Updated injury data for {injured_count} players")
+    except Exception as e:
+        logger.warning(f"Failed to update injury data: {e}")
+        logger.info("Continuing with existing injury data...")
     
     # Convert players to JSON-serializable format
     players_json = []
@@ -49,10 +81,22 @@ def export_player_data():
     # Create static directory
     static_dir = Path('static_version')
     static_dir.mkdir(exist_ok=True)
+    logger.info(f"Created static directory: {static_dir}")
     
-    # Export players data
+    # Export players data with build metadata
+    export_data = {
+        'build_info': {
+            'timestamp': datetime.now().isoformat(),
+            'total_players': len(players_json),
+            'injured_players': sum(1 for p in players_json if p['injury_status'] != 'healthy'),
+            'git_workflow': os.getenv('GITHUB_WORKFLOW') is not None
+        },
+        'players': players_json
+    }
+    
     with open(static_dir / 'players_data.json', 'w') as f:
-        json.dump(players_json, f, indent=2)
+        json.dump(export_data, f, indent=2)
+    logger.info(f"Exported {len(players_json)} players to players_data.json")
     
     # Export strategy configurations
     strategies = {
@@ -92,6 +136,7 @@ def export_player_data():
     
     with open(static_dir / 'strategies.json', 'w') as f:
         json.dump(strategies, f, indent=2)
+    logger.info("Exported strategy configurations")
     
     # Export injury severity mappings
     injury_config = {
@@ -107,10 +152,13 @@ def export_player_data():
     
     with open(static_dir / 'injury_config.json', 'w') as f:
         json.dump(injury_config, f, indent=2)
+    logger.info("Exported injury configurations")
     
-    print(f"Exported {len(players_json)} players to static JSON files")
     injured_count = sum(1 for p in players_json if p['injury_status'] != 'healthy')
-    print(f"Including {injured_count} players with injury concerns")
+    logger.info(f"✅ Export completed successfully!")
+    logger.info(f"   - Total players: {len(players_json)}")
+    logger.info(f"   - Injured players: {injured_count}")
+    logger.info(f"   - Output directory: {static_dir.absolute()}")
     
     return static_dir
 
